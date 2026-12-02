@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Muzie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="site.css" />
+<link rel="stylesheet" href="prose.css" />
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="store.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<div class="grain"></div>
+<script type="text/babel" src="tweaks_panel.jsx"></script>
+<script type="text/babel" src="shared.jsx"></script>
+<script type="text/babel" src="heroes.jsx"></script>
+<script type="text/babel" src="sections.jsx"></script>
+<script type="text/babel">
+function useRoute() {
+  const get = () => (location.hash.replace(/^#/, '') || '/');
+  const [r, setR] = useState(get());
+  useEffect(() => { const on = () => { setR(get()); window.scrollTo(0, 0); }; window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
+  return r;
+}
+
+/* ---------- Loader: muzie writes itself, then flies into the nav ---------- */
+function Loader({ onFlyStart, onDone }) {
+  const sig = useRef(null);
+  const [phase, setPhase] = useState('write'); // write → fly → gone
+  const [pct, setPct] = useState(0);
+  useEffect(() => { let v = 0; const id = setInterval(() => { v = Math.min(100, v + 3 + Math.random() * 6); setPct(Math.floor(v)); if (v >= 100) clearInterval(id); }, 90); return () => clearInterval(id); }, []);
+
+  const fly = useCallback(() => {
+    if (phase !== 'write') return;
+    const target = document.querySelector('.nav-logo');
+    const el = sig.current;
+    if (!target || !el) { setPhase('gone'); onDone(); return; }
+    const a = el.getBoundingClientRect(), b = target.getBoundingClientRect();
+    const s = b.width / a.width;
+    el.classList.add('flying');
+    requestAnimationFrame(() => { el.style.transform = `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${s})`; });
+    setPhase('fly'); onFlyStart();
+    setTimeout(() => { setPhase('gone'); onDone(); }, 1100);
+  }, [phase]);
+
+  return (
+    <div className={'loader ' + (phase === 'fly' ? 'fly' : '') + (phase === 'gone' ? ' fly gone' : '')}>
+      <div ref={sig} className="ld-sig">
+        <Signature animate duration={2900} delay={250} width={6} onDone={() => setTimeout(fly, 450)} />
+      </div>
+      <div className="ld-meta">
+        <span>{String(pct).padStart(3, '0')}%</span>
+        <button className="ld-skip" onClick={fly}>Skip intro →</button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Cursor ---------- */
+function Cursor() {
+  const dot = useRef(null), ring = useRef(null);
+  useEffect(() => {
+    if (matchMedia('(pointer: coarse)').matches) return;
+    document.body.classList.add('has-cursor');
+    let x = -100, y = -100, rx = x, ry = y, raf;
+    const mv = e => { x = e.clientX; y = e.clientY; const t = e.target.closest && e.target.closest('a, button, .int-pill, .proj'); ring.current && ring.current.classList.toggle('hover', !!t); };
+    window.addEventListener('mousemove', mv);
+    const loop = () => { rx += (x - rx) * .18; ry += (y - ry) * .18; dot.current.style.transform = `translate(${x}px,${y}px)`; ring.current.style.transform = `translate(${rx}px,${ry}px)`; raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('mousemove', mv); document.body.classList.remove('has-cursor'); };
+  }, []);
+  return <><div className="cur-dot" ref={dot} /><div className="cur-ring" ref={ring} /></>;
+}
+
+/* ---------- Nav ---------- */
+function Nav({ route, showLogo }) {
+  const [sc, setSc] = useState(false);
+  useEffect(() => { const on = () => setSc(scrollY > 40); on(); addEventListener('scroll', on, { passive: true }); return () => removeEventListener('scroll', on); }, []);
+  const go = id => e => {
+    e.preventDefault();
+    const doScroll = () => { const el = document.getElementById(id); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 40, behavior: 'smooth' }); };
+    if (route !== '/') { location.hash = '#/'; setTimeout(doScroll, 120); } else doScroll();
+  };
+  return (
+    <nav className={'nav ' + (sc ? 'scrolled' : '')}>
+      <a className="nav-logo" href="#/" style={{ visibility: showLogo ? 'visible' : 'hidden' }} aria-label="Home"><Signature width={9} /></a>
+      <div className="nav-links nav-pre">
+        <a href="#about" onClick={go('about')}>About</a>
+        <a href="#projects" onClick={go('projects')}>Work</a>
+        <a href="#/blog" className={route.startsWith('/blog') ? 'on' : ''}>Blog</a>
+        <a href="#contact" onClick={go('contact')} className="nav-cta">Contact</a>
+      </div>
+    </nav>
+  );
+}
+
+function Home({ data }) {
+  useReveal(data);
+  const H = { sky: HeroSky, ink: HeroInk, orbit: HeroOrbit }[data.settings.hero] || HeroSky;
+  return (
+    <main>
+      <H data={data} key={data.settings.hero} />
+      <About data={data} />
+      <Achievements data={data} />
+      <Skills data={data} />
+      <Projects data={data} />
+      <Writing data={data} />
+      <Interests data={data} />
+      <Contact data={data} />
+    </main>
+  );
+}
+
+function App() {
+  const data = useStore();
+  const route = useRoute();
+  const [loaderKey, setLoaderKey] = useState(0);
+  const firstIsHome = useRef(route === '/');
+  const [loading, setLoading] = useState(data.settings.loader && firstIsHome.current);
+  const [logoOn, setLogoOn] = useState(!loading);
+  const [entered, setEntered] = useState(!loading);
+
+  useEffect(() => { document.documentElement.style.setProperty('--accent', data.settings.accent); }, [data.settings.accent]);
+  useEffect(() => { document.body.style.overflow = loading ? 'hidden' : ''; }, [loading]);
+  useEffect(() => { document.title = data.profile.name; }, [data.profile.name]);
+
+  const replay = () => { window.scrollTo(0, 0); if (route !== '/') location.hash = '#/'; setEntered(false); setLogoOn(false); setLoading(true); setLoaderKey(k => k + 1); };
+  const setS = (k, v) => MuzieStore.update(d => { d.settings[k] = v; });
+
+  let page;
+  if (route.startsWith('/blog/')) page = <PostPage data={data} slug={decodeURIComponent(route.slice(6))} />;
+  else if (route === '/blog') page = <BlogIndex data={data} />;
+  else page = <Home data={data} />;
+
+  return (
+    <div className={(entered ? 'page-in nav-in' : '')}>
+      <Cursor />
+      <Nav route={route} showLogo={logoOn} />
+      {page}
+      <Footer data={data} />
+      {loading && <Loader key={loaderKey} onFlyStart={() => setEntered(true)} onDone={() => { setLogoOn(true); setLoading(false); }} />}
+      <TweaksPanel>
+        <TweakSection label="Hero concept">
+          <TweakRadio label="Concept" value={data.settings.hero} options={[{ value: 'sky', label: 'Sky' }, { value: 'ink', label: 'Ink' }, { value: 'orbit', label: 'Orbit' }]} onChange={v => { setS('hero', v); window.scrollTo(0, 0); }} />
+        </TweakSection>
+        <TweakSection label="Accent">
+          <TweakColor label="Glow color" value={data.settings.accent} options={['#62F0FF', '#B6FF3B', '#FF4FD8', '#FFB23F']} onChange={v => setS('accent', v)} />
+        </TweakSection>
+        <TweakSection label="Intro">
+          <TweakButton label="Replay loader" onClick={replay} />
+          <TweakButton label="Open admin ↗" secondary onClick={() => window.open('admin.html', '_blank')} />
+        </TweakSection>
+      </TweaksPanel>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

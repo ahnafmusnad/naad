@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Admin · Muzie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="admin.css" />
+<link rel="stylesheet" href="prose.css" />
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="store.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" src="shared.jsx"></script>
+<script type="text/babel" src="admin-ui.jsx"></script>
+<script type="text/babel" src="editor.jsx"></script>
+<script type="text/babel">
+function useHash() {
+  const get = () => location.hash.replace(/^#\/?/, '') || 'dashboard';
+  const [h, setH] = useState(get());
+  useEffect(() => { const on = () => { setH(get()); window.scrollTo(0, 0); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  return h;
+}
+
+const NAV = [
+  ['Overview', [['dashboard', 'Dashboard']]],
+  ['Content', [['posts', 'Blog posts', d => d.posts.length], ['profile', 'Profile & About'], ['achievements', 'Achievements', d => d.achievements.length], ['projects', 'Projects', d => d.projects.length], ['skills', 'Skills', d => d.skills.length], ['interests', 'Interests', d => d.interests.length], ['contact', 'Contact & Socials']]],
+  ['Site', [['appearance', 'Appearance'], ['data', 'Backup & Data']]]
+];
+const TITLES = { dashboard: 'Dashboard', posts: 'Blog posts', profile: 'Profile & About', achievements: 'Achievements', projects: 'Projects', skills: 'Skills', interests: 'Interests', contact: 'Contact & Socials', appearance: 'Appearance', data: 'Backup & Data' };
+
+function AdminApp() {
+  const data = useStore();
+  const route = useHash();
+  const go = r => {
+    if (r === 'posts/new') {
+      const p = { id: MuzieStore.uid(), slug: 'untitled-' + Date.now().toString(36), title: '', excerpt: '', cover: '', tags: [], date: new Date().toISOString().slice(0, 10), status: 'draft', blocks: [{ id: MuzieStore.uid(), type: 'p', text: '' }] };
+      MuzieStore.update(d => { d.posts.unshift(p); });
+      location.hash = '#posts/' + p.id; return;
+    }
+    location.hash = '#' + r;
+  };
+  useEffect(() => { document.documentElement.style.setProperty('--accent', data.settings.accent); }, [data.settings.accent]);
+
+  const [section, sub] = route.split('/');
+  const editing = section === 'posts' && sub;
+
+  let content;
+  switch (section) {
+    case 'posts': content = (
+      <>
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}><div style={{ padding: '8px 10px' }}><PostTable data={data} go={go} /></div></div>
+      </>); break;
+    case 'profile': content = <ProfilePage data={data} />; break;
+    case 'achievements': content = <AchievementsPage data={data} />; break;
+    case 'projects': content = <ProjectsPage data={data} />; break;
+    case 'skills': content = <SkillsPage data={data} />; break;
+    case 'interests': content = <InterestsPage data={data} />; break;
+    case 'contact': content = <ContactPage data={data} />; break;
+    case 'appearance': content = <AppearancePage data={data} />; break;
+    case 'data': content = <DataPage />; break;
+    default: content = <Dashboard data={data} go={go} />;
+  }
+
+  return (
+    <div className="adm">
+      <aside className="side">
+        <div className="side-logo"><Signature width={9} glow={false} /><small>Admin</small></div>
+        {NAV.map(([g, items]) => (
+          <React.Fragment key={g}>
+            <div className="side-group">{g}</div>
+            {items.map(([k, l, c]) => <a key={k} href={'#' + k} className={section === k || (section === '' && k === 'dashboard') ? 'on' : ''}>{l}{c && <span className="cnt">{c(data)}</span>}</a>)}
+          </React.Fragment>
+        ))}
+        <div className="side-foot">
+          <button className="btn primary" style={{ justifyContent: 'center' }} onClick={() => go('posts/new')}>✎ New post</button>
+          <a className="btn ghost" style={{ justifyContent: 'center' }} href="index.html" target="_blank">View live site ↗</a>
+        </div>
+      </aside>
+      <div className="main">
+        {editing ? <PostEditor key={sub} id={sub} go={go} /> : (
+          <>
+            <div className="top">
+              <div><div className="crumb">Admin</div><h1>{TITLES[section] || 'Dashboard'}</h1></div>
+              <div className="top-actions">
+                <span className="saved"><i />All changes saved</span>
+                {section === 'posts' && <button className="btn primary" onClick={() => go('posts/new')}>✎ New post</button>}
+              </div>
+            </div>
+            <div className="body">{content}</div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<AdminApp />);
+</script>
+</body>
+</html>
